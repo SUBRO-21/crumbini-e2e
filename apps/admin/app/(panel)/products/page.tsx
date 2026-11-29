@@ -1,0 +1,82 @@
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { formatMoney } from '@crumbini/core'
+import { listCategories, listProducts, type ProductDoc } from '@crumbini/db'
+import { ActionForm } from '@/components/ActionForm'
+import { requireAdmin } from '@/lib/auth'
+import { changeArchived, changeStock } from './actions'
+
+export const metadata: Metadata = { title: 'Products' }
+
+export default async function ProductsPage({ searchParams }: PageProps<'/products'>) {
+  await requireAdmin()
+  const showArchived = (await searchParams).view === 'archived'
+  const [products, categories] = await Promise.all([listProducts(), listCategories()])
+  const categoryName = (id: string) => {
+    const category = categories.find((c) => c._id === id)
+    return category ? `${category.name}${category.archived ? ' (archived)' : ''}` : id
+  }
+  const shown = products.filter((p) => p.archived === showArchived)
+
+  const flags = (p: ProductDoc) => [
+    p.inStock ? null : 'Sold out',
+    p.postable ? 'Postable' : null,
+    p.vehicle === 'car' ? 'Car needed' : null,
+  ].filter((flag) => flag !== null)
+
+  return (
+    <>
+      <div className="page-head">
+        <h1>Products</h1>
+        <Link href="/products/new" className="btn btn-primary btn-sm">Add a product</Link>
+      </div>
+      <nav className="tabs" aria-label="Product status">
+        <Link href="/products" className="chip" aria-current={showArchived ? undefined : 'page'}>On the menu</Link>
+        <Link href="/products?view=archived" className="chip" aria-current={showArchived ? 'page' : undefined}>
+          Archived
+        </Link>
+      </nav>
+      {shown.length === 0 ? (
+        <p className="card">{showArchived ? 'Nothing is archived.' : 'No products yet. Add your first one.'}</p>
+      ) : (
+        <ul className="rows">
+          {shown.map((p) => (
+            <li key={p._id} className="row">
+              <span className="product-name">
+                {p.photoId && (
+                  // eslint-disable-next-line @next/next/no-img-element -- a stored photo, already resized
+                  <img src={`/photos/${p.photoId}`} alt="" className="thumb" />
+                )}
+                <span>
+                  <strong>{p.name}</strong>
+                  <small>{categoryName(p.category)}</small>
+                </span>
+              </span>
+              <span>{formatMoney(p.price)}</span>
+              <span>
+                {flags(p).map((flag) => (
+                  <span key={flag} className={flag === 'Sold out' ? 'tag tag-alert' : 'tag'}>{flag} </span>
+                ))}
+              </span>
+              <span className="row-actions">
+                <Link href={`/products/${p._id}`} className="btn btn-sm" aria-label={`Edit ${p.name}`}>Edit</Link>
+                {!p.archived && (
+                  <ActionForm
+                    key={`stock-${p.inStock}`}
+                    submit={p.inStock ? 'Mark sold out' : 'Mark in stock'}
+                    action={changeStock.bind(null, p._id, !p.inStock)}
+                  />
+                )}
+                <ActionForm
+                  submit={p.archived ? 'Restore' : 'Archive'}
+                  confirm={p.archived ? undefined : `Archive ${p.name}? It leaves the menu. You can restore it later.`}
+                  action={changeArchived.bind(null, p._id, !p.archived)}
+                />
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}
