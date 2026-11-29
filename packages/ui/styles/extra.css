@@ -1,0 +1,142 @@
+/* ==========================================================================
+   Additions to the specification's stylesheets: layout the appendix assumes but
+   does not define. Nothing here restyles an appendix rule's look.
+   ========================================================================== */
+
+main:focus {
+  outline: none;
+}
+
+/* Anchored sections clear the sticky header. */
+.anchor,
+.party-enquiry {
+  scroll-margin-top: 90px;
+}
+
+/* A field scrolled to on focus must not land under the sticky header. */
+.input,
+.textarea,
+.select,
+.choice input,
+.pay-option input {
+  scroll-margin-block: 110px 24px;
+}
+
+/* ---------- Carousel ---------- */
+.carousel-track {
+  --slide-w: min(280px, 72vw);
+  margin-block: 0;
+  list-style: none;
+}
+
+/* ---------- Photo strip: keyboard pause ---------- */
+.strip:focus .strip-track,
+.strip:focus-within .strip-track {
+  animation-play-state: paused;
+}
+
+.strip:focus-visible {
+  outline-offset: -3px;
+}
+
+/* ---------- Social card quotes ---------- */
+.talk-card .section-head {
+  margin-bottom: 28px;
+}
+
+.talk-quotes li {
+  background: var(--latte);
+}
+
+/* ---------- Buttons used as the phone bag bar ---------- */
+@media (max-width: 700px) {
+  .bag-bar {
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+}
+
+/* ---------- Footer newsletter messages ---------- */
+.footer-note {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.footer-note:empty {
+  display: none;
+}
+
+/* ---------- Drawer empty state ---------- */
+.drawer-empty .empty-state {
+  gap: 12px;
+  padding: 0;
+}
+
+.drawer-empty h2 {
+  font-size: 1.8rem;
+}
+
+.drawer .stepper output {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Order summary lines ---------- */
+.summary-lines {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0 0 14px;
+  border-bottom: 1px solid var(--line);
+  list-style: none;
+}
+
+.summary-lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  line-height: 1.4;
+}
+
+.summary-lines span {
+  min-width: 0;
+}
+
+.summary-lines small {
+  display: block;
+  color: var(--muted);
+}
+
+.skeleton-list {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.ready-note {
+  padding: 12px 16px;
+  border-radius: var(--r-sm);
+  background: var(--latte);
+  font-weight: 600;
+}
+
+/* A second click on the pay button must not select the page behind the overlay. */
+.baking-overlay {
+  user-select: none;
+}
+
+/* ---------- Narrow screens (down to 320 px) ---------- */
+.checkout-block .pdp-option {
+  min-width: 0;
+}
+
+/* A legend floats in the appendix styles; what follows must sit under it. */
+.checkout-legend + * {
+  clear: both;
+}
+
+@media (max-width: 380px) {
+  .brand img {
+    height: 42px;
+  }
+}

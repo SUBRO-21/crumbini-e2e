@@ -1,0 +1,12 @@
+/* One class per mascot expression, drawn as a mask in the current text colour.
+   Full shorthands rather than --art: bundlers cannot rewrite url() inside custom properties. */
+.art.art-cupcake { -webkit-mask: url('../assets/brand/mascot/cupcake.svg') center / contain no-repeat; mask: url('../assets/brand/mascot/cupcake.svg') center / contain no-repeat; }
+.art.art-grumpy { -webkit-mask: url('../assets/brand/mascot/grumpy.svg') center / contain no-repeat; mask: url('../assets/brand/mascot/grumpy.svg') center / contain no-repeat; }
+.art.art-kiss { -webkit-mask: url('../assets/brand/mascot/kiss.svg') center / contain no-repeat; mask: url('../assets/brand/mascot/kiss.svg') center / contain no-repeat; }
+.art.art-laugh { -webkit-mask: url('../assets/brand/mascot/laugh.svg') center / contain no-repeat; mask: url('../assets/brand/mascot/laugh.svg') center / contain no-repeat; }
+.art.art-munch { -webkit-mask: url('../assets/brand/mascot/munch.svg') center / contain no-repeat; mask: url('../assets/brand/mascot/munch.svg') center / contain no-repeat; }
+.art.art-shades { -webkit-mask: url('../assets/brand/mascot/shades.svg') center / contain no-repeat; mask: url('../assets/brand/mascot/shades.svg') center / contain no-repeat; }
+.art.art-shush { -webkit-mask: url('../assets/brand/mascot/shush.svg') center / contain no-repeat; mask: url('../assets/brand/mascot/shush.svg') center / contain no-repeat; }
+.art.art-treat { -webkit-mask: url('../assets/brand/mascot/treat.svg') center / contain no-repeat; mask: url('../assets/brand/mascot/treat.svg') center / contain no-repeat; }
+.art.art-whisk { -webkit-mask: url('../assets/brand/mascot/whisk.svg') center / contain no-repeat; mask: url('../assets/brand/mascot/whisk.svg') center / contain no-repeat; }
+.art.art-wink { -webkit-mask: url('../assets/brand/mascot/wink.svg') center / contain no-repeat; mask: url('../assets/brand/mascot/wink.svg') center / contain no-repeat; }

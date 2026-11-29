@@ -1,0 +1,440 @@
+/* ==========================================================================
+   Homepage
+   ========================================================================== */
+
+/* ---------- Hero ---------- */
+.hero {
+  padding-block: clamp(32px, 6vw, 80px) clamp(24px, 4vw, 48px);
+}
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  align-items: center;
+  gap: clamp(32px, 6vw, 80px);
+}
+
+.hero-copy {
+  display: grid;
+  justify-items: start;
+  gap: 22px;
+}
+
+.hero-title {
+  font-size: clamp(2.5rem, 5.9vw, 4.9rem);
+  line-height: 0.95;
+}
+
+.hero-title em {
+  font-style: normal;
+  color: var(--red);
+}
+
+.hero-lead {
+  max-width: 44ch;
+  font-size: 1.12rem;
+  color: var(--muted);
+}
+
+.hero-visual {
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  justify-self: end;
+}
+
+.hero-shot {
+  aspect-ratio: 4 / 4.4;
+  border-radius: var(--r-xl);
+  border: 10px solid var(--white);
+}
+
+.shot.hero-shot .art {
+  width: 82%;
+}
+
+.hero-sticker {
+  position: absolute;
+  left: -52px;
+  bottom: -22px;
+  width: 38%;
+  max-width: 210px;
+  rotate: -8deg;
+}
+
+@media (max-width: 860px) {
+  .hero-grid {
+    grid-template-columns: 1fr;
+  }
+  .hero-title {
+    font-size: clamp(2.5rem, 11vw, 4.9rem);
+  }
+  .hero-visual {
+    justify-self: center;
+  }
+  .hero-shot {
+    aspect-ratio: 1;
+  }
+  .hero-sticker {
+    left: -6px;
+    bottom: -26px;
+  }
+}
+
+@media (max-width: 480px) {
+  .hero .actions {
+    width: 100%;
+  }
+  .hero .actions .btn {
+    flex: 1 1 100%;
+  }
+}
+
+/* ---------- Brand story ---------- */
+.story {
+  --heading: var(--pink);
+  background: var(--cocoa);
+  color: var(--cream);
+  scroll-margin-top: 90px;
+}
+
+.story .btn-primary {
+  background: var(--pink);
+  border-color: var(--pink);
+  color: var(--cocoa);
+}
+
+.story .btn-primary:hover {
+  background: var(--cream);
+  border-color: var(--cream);
+}
+
+.story :focus-visible {
+  outline-color: var(--pink);
+}
+
+.story-grid {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  align-items: center;
+  gap: 48px;
+}
+
+.story-copy {
+  display: grid;
+  justify-items: start;
+  gap: 20px;
+}
+
+.story-copy .display {
+  font-size: clamp(2.4rem, 5.2vw, 4.3rem);
+}
+
+.story-copy p {
+  max-width: 50ch;
+  font-size: 1.12rem;
+}
+
+.story-art {
+  width: 100%;
+  max-width: 460px;
+  justify-self: center;
+  color: var(--pink);
+}
+
+@media (max-width: 800px) {
+  .story-grid {
+    grid-template-columns: 1fr;
+  }
+  .story-art {
+    max-width: 320px;
+  }
+}
+
+/* ---------- Categories ---------- */
+.categories {
+  padding-bottom: 0;
+}
+
+.cat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+}
+
+.cat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 10px 20px;
+  border-radius: var(--r-lg);
+  background: var(--white);
+  border: 1px solid var(--line);
+  text-align: center;
+}
+
+.cat-card .shot {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.cat-card .shot > * {
+  transition: scale 600ms var(--ease);
+}
+
+.cat-card:hover .shot > * {
+  scale: 1.05;
+}
+
+.cat-name {
+  font-family: var(--font-display);
+  font-size: clamp(1.4rem, 2.4vw, 1.9rem);
+  line-height: 1.1;
+}
+
+.cat-blurb {
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+
+@media (max-width: 800px) {
+  .cat-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+  .cat-card {
+    padding: 8px 8px 16px;
+  }
+}
+
+/* ---------- Photo strip ---------- */
+.strip {
+  overflow: hidden;
+  padding-block: 8px;
+}
+
+.strip-track {
+  display: flex;
+  width: max-content;
+  animation: strip 70s linear infinite;
+}
+
+.strip:hover .strip-track {
+  animation-play-state: paused;
+}
+
+.strip-row {
+  display: flex;
+  gap: 16px;
+  padding-right: 16px;
+}
+
+.strip-tile {
+  flex: none;
+  width: clamp(190px, 26vw, 320px);
+}
+
+@keyframes strip {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .strip {
+    overflow-x: auto;
+  }
+  .strip-track {
+    animation: none;
+  }
+}
+
+/* ---------- Steps ---------- */
+.step-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 28px 18px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--white);
+  text-align: center;
+}
+
+.step .art {
+  width: min(150px, 100%);
+  margin-bottom: 8px;
+  color: var(--red);
+}
+
+.step-no {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--cocoa);
+}
+
+.step h3 {
+  font-size: 1.7rem;
+}
+
+.step p {
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 900px) {
+  .step-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+  .step {
+    padding: 20px 12px;
+  }
+  .step h3 {
+    font-size: 1.3rem;
+  }
+}
+
+/* ---------- Sweet talk ---------- */
+.talk {
+  padding-top: 0;
+}
+
+.talk-card {
+  padding: clamp(32px, 5vw, 64px) clamp(16px, 4vw, 48px);
+  border-radius: var(--r-xl);
+  background: var(--white);
+}
+
+.talk-card .section-title {
+  max-width: 18ch;
+  margin: 0;
+}
+
+.handle {
+  display: inline-block;
+  padding: 10px 22px;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  color: var(--cream);
+  font-weight: 700;
+  rotate: -2deg;
+}
+
+.talk-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 12px;
+}
+
+.talk-quotes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.talk-quotes li {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 22px;
+  border-radius: var(--r-md);
+}
+
+.talk-quotes blockquote {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.talk-quotes span {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+@media (max-width: 800px) {
+  .talk-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .talk-quotes {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Order band ---------- */
+.cta-band {
+  position: relative;
+  overflow: hidden;
+  padding-block: clamp(48px, 7vw, 96px) clamp(56px, 8vw, 112px);
+  background: var(--pink);
+  color: var(--ink);
+}
+
+.cta-copy {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+  text-align: center;
+}
+
+.cta-copy p {
+  max-width: 40ch;
+  font-size: 1.12rem;
+}
+
+.cta-copy .actions {
+  justify-content: center;
+}
+
+/* Oversized, faded mascot, as on the thank-you card */
+.cta-art {
+  position: absolute;
+  width: clamp(220px, 28vw, 400px);
+  color: var(--red);
+  opacity: 0.2;
+  pointer-events: none;
+}
+
+.cta-art-start {
+  left: -50px;
+  top: -20px;
+  rotate: -12deg;
+}
+
+.cta-art-end {
+  right: -40px;
+  bottom: -30px;
+  rotate: 10deg;
+}
+
+@media (max-width: 1000px) {
+  .cta-art {
+    opacity: 0.1;
+  }
+}
