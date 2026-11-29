@@ -49,7 +49,10 @@ export function computeTotals(subtotal: number, settings: PricingSettings, disco
     subtotal === 0 || subtotal >= settings.freeDeliveryAbove ? 0 : settings.deliveryFee
   // Tax applies to the discounted subtotal; delivery is untaxed.
   const tax = Math.round(((subtotal - applied) * settings.taxPercent) / 100)
-  return { subtotal, discount: applied, delivery, tax, total: subtotal - applied + delivery + tax }
+  const exact = subtotal - applied + delivery + tax
+  // Charged in whole rupees, so the amount shown and the amount paid always match.
+  const total = Math.round(exact / 100) * 100
+  return { subtotal, discount: applied, delivery, tax, rounding: total - exact, total }
 }
 
 /** Paise still needed for free delivery; zero once reached. */

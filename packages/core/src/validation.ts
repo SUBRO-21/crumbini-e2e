@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { availableDates, kitchenDate } from './slots'
-import type { StoreSettings } from './types'
+import type { DeliveryArea, PaymentMethod, StoreSettings } from './types'
 
 /** Accepts "98765 43210" or "+91 98765-43210" and returns ten digits. */
 export function normalisePhone(value: string): string {
@@ -10,8 +10,20 @@ export function normalisePhone(value: string): string {
 
 const EMAIL_PATTERN = z.regexes.email
 
-export function checkoutSchema(settings: StoreSettings, now: Date) {
-  const dates = availableDates(now, settings)
+/** Cash on delivery needs the owner's go-ahead and a rider to collect it. */
+export function paymentMethodsFor(settings: StoreSettings, area: DeliveryArea): PaymentMethod[] {
+  return settings.codEnabled && area === 'local' ? ['upi', 'card', 'cod'] : ['upi', 'card']
+}
+
+export function checkoutSchema(
+  settings: StoreSettings,
+  now: Date,
+  { area, leadTimeDays = 0 }: { area: DeliveryArea; leadTimeDays?: number },
+) {
+  const dates = availableDates(now, settings, leadTimeDays)
+  const local = area === 'local'
+  /** Fields that do not apply to this address are cleared. */
+  const unused = z.string().transform(() => '')
   return z.object({
     name: z.string().trim()
       .min(2, 'Add your name so we know who the crumbs are for.')
@@ -23,12 +35,19 @@ export function checkoutSchema(settings: StoreSettings, now: Date) {
     address: z.string().trim()
       .min(8, 'Add a house number and street so our rider can find you.')
       .max(300, 'Keep the address under 300 characters.'),
-    city: z.string().refine((c) => settings.cities.includes(c), 'Choose a city we deliver to.'),
-    pincode: z.string().trim().regex(/^\d{6}$/, 'Pincodes have 6 digits.'),
-    date: z.string().refine((d) => dates.includes(d), 'Choose an available delivery date.'),
-    slotId: z.string().refine((id) => settings.slots.some((s) => s.id === id), 'Choose a delivery slot.'),
+    city: z.string().trim().min(2, 'Add your city.').max(60, 'Keep the city under 60 characters.'),
+    state: local
+      ? unused
+      : z.string().trim()
+          .min(2, 'Add your state so the post reaches you.')
+          .max(60, 'Keep the state under 60 characters.'),
+    pincode: z.string().trim().regex(/^[1-9]\d{5}$/, 'Pincodes have 6 digits.'),
+    date: local ? z.string().refine((d) => dates.includes(d), 'Choose an available delivery date.') : unused,
+    slotId: local
+      ? z.string().refine((id) => settings.slots.some((s) => s.id === id), 'Choose a delivery slot.')
+      : unused,
     note: z.string().trim().max(200, 'Keep the note under 200 characters.'),
-    payment: z.enum(['upi', 'card', 'cod']),
+    payment: z.enum(paymentMethodsFor(settings, area), 'Choose how you would like to pay.'),
   })
 }
 

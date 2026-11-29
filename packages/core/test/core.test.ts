@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
   amountToFreeDelivery, availableDates, checkoutSchema, clampQuantity, computeTotals, createOrderId,
-  fieldErrors, filterProducts, formatMoney, kitchenDate, lineKey, normalisePhone, parseProductFilters,
+  courierWarnings, couriersFor, deliveryArea, fieldErrors, filterProducts, nextStatus, paymentMethodsFor,
+  pricingFor, formatMoney, kitchenDate, lineKey, normalisePhone, parseProductFilters,
   partyEnquiryMessage, partyEnquirySchema, priceSelection, relatedProducts, whatsappUrl,
   type Product, type StoreSettings,
 } from '../src'
 
 const settings: StoreSettings = {
   deliveryFee: 4900, freeDeliveryAbove: 99900, taxPercent: 5,
-  cities: ['Bengaluru', 'Pune'],
+  cities: ['Bengaluru', 'Pune'], codEnabled: false,
+  outstation: { deliveryFee: 8000, freeDeliveryAbove: 150000 },
   slots: [{ id: 'noon', start: '12:00', end: '14:00' }],
   preorderWindow: { minDaysAhead: 1, maxDaysAhead: 3 },
   contact: { phone: '+91 90000 00000', whatsapp: '919000000000', email: 'a@b.example', instagram: 'x' },
@@ -16,7 +18,8 @@ const settings: StoreSettings = {
 
 const product = (over: Partial<Product>): Product => ({
   id: 'p', slug: 'p', name: 'Plain', category: 'cookies', price: 10000, shortDescription: '', description: '',
-  rating: 0, reviews: 0, tags: [], allergens: [], weight: '', inStock: true, art: 'wink', tone: 'pink', ...over,
+  tags: [], allergens: [], weight: '', inStock: true, postable: false, vehicle: 'bike', leadTimeDays: 0,
+  art: 'wink', tone: 'pink', ...over,
 })
 
 describe('money', () => {
@@ -29,7 +32,8 @@ describe('money', () => {
 
 describe('pricing', () => {
   it('charges delivery below the threshold and taxes only the food', () => {
-    expect(computeTotals(12900, settings)).toEqual({ subtotal: 12900, discount: 0, delivery: 4900, tax: 645, total: 18445 })
+    expect(computeTotals(12900, settings))
+      .toEqual({ subtotal: 12900, discount: 0, delivery: 4900, tax: 645, rounding: -45, total: 18400 })
   })
   it('is free exactly at the threshold', () => {
     expect(computeTotals(99900, settings).delivery).toBe(0)
@@ -65,21 +69,27 @@ describe('dates', () => {
     expect(kitchenDate(lateEvening)).toBe('2026-11-29')
     expect(availableDates(lateEvening, settings)).toEqual(['2026-11-30', '2026-12-01', '2026-12-02'])
   })
+  it('moves the window later for a long lead time', () => {
+    const now = new Date('2026-11-28T06:00:00Z')
+    expect(availableDates(now, settings, 4)).toEqual(['2026-12-02', '2026-12-03', '2026-12-04'])
+  })
 })
 
 describe('checkout validation', () => {
   const now = new Date('2026-11-28T06:00:00Z')
   const good = {
-    name: 'Aditi', phone: '+91 98765 43210', email: 'a@example.com', address: '12 Rose Street', city: 'Pune',
-    pincode: '411001', date: '2026-11-29', slotId: 'noon', note: '', payment: 'upi' as const,
+    name: 'Aditi', phone: '+91 98765 43210', email: 'a@example.com', address: '12 Rose Street', city: 'Bengaluru',
+    state: '', pincode: '560001', date: '2026-11-29', slotId: 'noon', note: '', payment: 'upi' as const,
   }
+  const local = checkoutSchema(settings, now, { area: 'local' })
+  const away = checkoutSchema(settings, now, { area: 'outstation' })
   it('accepts a complete order and normalises the phone number', () => {
-    expect(checkoutSchema(settings, now).parse(good).phone).toBe('9876543210')
+    expect(local.parse(good).phone).toBe('9876543210')
     expect(normalisePhone('09876543210')).toBe('9876543210')
     expect(normalisePhone('9198765432')).toBe('9198765432')
   })
   it('returns the specified messages', () => {
-    const result = checkoutSchema(settings, now).safeParse({
+    const result = local.safeParse({
       ...good, name: '', phone: '12345', email: 'x@', address: 'short', pincode: '12',
     })
     expect(result.success).toBe(false)
@@ -93,7 +103,21 @@ describe('checkout validation', () => {
     })
   })
   it('refuses same-day delivery', () => {
-    expect(checkoutSchema(settings, now).safeParse({ ...good, date: '2026-11-28' }).success).toBe(false)
+    expect(local.safeParse({ ...good, date: '2026-11-28' }).success).toBe(false)
+  })
+  it('needs a state, and no date or slot, outside Bengaluru', () => {
+    const missing = away.safeParse({ ...good, pincode: '411001' })
+    expect(!missing.success && fieldErrors(missing.error)).toEqual({
+      state: 'Add your state so the post reaches you.',
+    })
+    const parsed = away.parse({ ...good, pincode: '411001', state: 'Maharashtra', date: 'junk', slotId: 'junk' })
+    expect([parsed.date, parsed.slotId]).toEqual(['', ''])
+  })
+  it('offers cash on delivery only when switched on, and only locally', () => {
+    expect(local.safeParse({ ...good, payment: 'cod' }).success).toBe(false)
+    const on = { ...settings, codEnabled: true }
+    expect(paymentMethodsFor(on, 'local')).toContain('cod')
+    expect(paymentMethodsFor(on, 'outstation')).not.toContain('cod')
   })
 })
 
@@ -139,5 +163,27 @@ describe('catalogue', () => {
   })
   it('makes readable order ids', () => {
     expect(createOrderId()).toMatch(/^MC-[2-9A-HJ-NP-Z]{8}$/)
+  })
+})
+
+describe('delivery', () => {
+  it('treats 560 pincodes as Bengaluru', () => {
+    expect([deliveryArea('560102'), deliveryArea('411001'), deliveryArea('56')])
+      .toEqual(['local', 'outstation', 'outstation'])
+    expect(couriersFor('outstation')).toEqual(['india_post'])
+    expect(couriersFor('local')).toEqual(['porter', 'india_post'])
+  })
+  it('prices each area separately', () => {
+    expect(computeTotals(10000, pricingFor(settings, 'outstation')).delivery).toBe(8000)
+    expect(computeTotals(10000, pricingFor(settings, 'local')).delivery).toBe(4900)
+  })
+  it('warns about unsuitable couriers', () => {
+    const line = { postable: false, vehicle: 'car' as const, name: 'Cake' }
+    const order = { slot: { date: 'd', slotId: 's', start: 'a', end: 'b' }, lines: [line as never] }
+    expect(courierWarnings(order, 'india_post')).toHaveLength(2)
+    expect(courierWarnings(order, 'porter')).toHaveLength(1)
+  })
+  it('steps through statuses in order', () => {
+    expect([nextStatus('placed'), nextStatus('delivered'), nextStatus('cancelled')]).toEqual(['baking', null, null])
   })
 })

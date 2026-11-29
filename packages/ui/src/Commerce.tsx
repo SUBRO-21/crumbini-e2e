@@ -38,6 +38,9 @@ export function OrderTotals({ totals, settings }: { totals: Totals; settings: Pr
         <div><dt>Subtotal</dt><dd>{formatMoney(totals.subtotal)}</dd></div>
         <div><dt>Delivery</dt><dd>{totals.delivery === 0 ? 'Free' : formatMoney(totals.delivery)}</dd></div>
         <div><dt>Taxes ({settings.taxPercent}%)</dt><dd>{formatMoney(totals.tax)}</dd></div>
+        {totals.rounding !== 0 && (
+          <div><dt>Rounding</dt><dd>{formatMoney(totals.rounding)}</dd></div>
+        )}
         <div className="totals-grand"><dt>Total</dt><dd>{formatMoney(totals.total)}</dd></div>
       </dl>
     </div>

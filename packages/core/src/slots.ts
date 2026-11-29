@@ -17,11 +17,18 @@ export function addDays(date: string, days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-export function availableDates(now: Date, settings: Pick<StoreSettings, 'preorderWindow'>): string[] {
+/** A longer lead time moves the whole window later, keeping the same number of choices. */
+export function availableDates(
+  now: Date,
+  settings: Pick<StoreSettings, 'preorderWindow'>,
+  leadTimeDays = 0,
+): string[] {
   const today = kitchenDate(now)
   const { minDaysAhead, maxDaysAhead } = settings.preorderWindow
+  const first = Math.max(minDaysAhead, leadTimeDays)
+  const last = first + (maxDaysAhead - minDaysAhead)
   const dates: string[] = []
-  for (let i = minDaysAhead; i <= maxDaysAhead; i++) dates.push(addDays(today, i))
+  for (let i = first; i <= last; i++) dates.push(addDays(today, i))
   return dates
 }
 

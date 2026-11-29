@@ -140,3 +140,10 @@ main:focus {
     height: 42px;
   }
 }
+
+/* Notes about the bag and delivery. */
+.notice { margin-bottom: 20px; padding: 16px 20px; background: var(--pink); border-radius: var(--r-md); }
+.notice ul { margin: 0 0 10px; padding-left: 18px; }
+.notice p + p { margin-top: 6px; }
+.form-grid .notice { margin-bottom: 0; }
+.lookup + [role='alert'] .form-error { margin-top: 12px; }

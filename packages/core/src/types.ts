@@ -5,7 +5,15 @@ export type ArtName =
 /** Background behind mascot art when there is no photo. */
 export type Tone = 'pink' | 'rose' | 'checker' | 'cocoa'
 
-export type CategoryId = 'cupcakes' | 'cookies' | 'cakes' | 'pastries' | 'brownies' | 'donuts'
+export type CategoryId = string
+
+/** Where an order is going: inside Bengaluru, or anywhere else in India. */
+export type DeliveryArea = 'local' | 'outstation'
+
+export type Courier = 'porter' | 'india_post'
+
+/** What can carry a product. */
+export type Vehicle = 'bike' | 'car'
 
 export interface Category {
   id: CategoryId
@@ -37,10 +45,6 @@ export interface Product {
   price: number
   shortDescription: string
   description: string
-  /** Sample data. Never displayed. */
-  rating: number
-  /** Sample data. Never displayed. */
-  reviews: number
   tags: string[]
   allergens: string[]
   weight: string
@@ -48,6 +52,12 @@ export interface Product {
   isNew?: boolean
   isEggless?: boolean
   inStock: boolean
+  /** May be sent by India Post to addresses outside Bengaluru. */
+  postable: boolean
+  /** "car" when a two-wheeler cannot carry it. */
+  vehicle: Vehicle
+  /** Fewest days between ordering and delivery. */
+  leadTimeDays: number
   options?: ProductOption[]
   art: ArtName
   tone: Tone
@@ -72,7 +82,10 @@ export interface PricingSettings {
   taxPercent: number
 }
 
+/** The flat pricing fields apply inside Bengaluru. */
 export interface StoreSettings extends PricingSettings {
+  outstation: { deliveryFee: number; freeDeliveryAbove: number }
+  codEnabled: boolean
   cities: string[]
   slots: DeliverySlot[]
   /** How far ahead a delivery date may be picked, counted in Asia/Kolkata days. */
@@ -92,6 +105,8 @@ export interface Totals {
   discount: number
   delivery: number
   tax: number
+  /** Paise added or removed so the total is a whole rupee. */
+  rounding: number
   total: number
 }
 
@@ -110,6 +125,17 @@ export interface OrderLine {
   art: ArtName
   tone: Tone
   photo?: string
+  vehicle: Vehicle
+  postable: boolean
+}
+
+export interface Delivery {
+  /** Chosen by the kitchen after the order arrives. */
+  courier: Courier | null
+  /** Porter's tracking link. Empty until booked. */
+  trackingUrl: string
+  /** India Post consignment number. Empty until posted. */
+  consignmentNumber: string
 }
 
 export interface Order {
@@ -117,11 +143,15 @@ export interface Order {
   /** ISO timestamp. */
   createdAt: string
   status: OrderStatus
+  area: DeliveryArea
   customer: { name: string; phone: string; email: string }
-  address: { line: string; city: string; pincode: string }
-  slot: { date: string; slotId: string; start: string; end: string }
+  /** "state" is empty for Bengaluru addresses. */
+  address: { line: string; city: string; state: string; pincode: string }
+  /** Null for posted orders, which have no delivery date or time. */
+  slot: { date: string; slotId: string; start: string; end: string } | null
   note: string
   payment: PaymentMethod
   lines: OrderLine[]
   totals: Totals
+  delivery: Delivery
 }

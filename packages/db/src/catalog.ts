@@ -1,0 +1,236 @@
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import type { ArtName, Category, Product, ProductOption, Tone } from '@crumbini/core'
+import { collections, type CategoryDoc, type ProductDoc } from './collections'
+import { InputError, isDuplicate, parseInput } from './errors'
+
+export const ART_NAMES = [
+  'cupcake', 'grumpy', 'kiss', 'laugh', 'munch', 'shades', 'shush', 'treat', 'whisk', 'wink',
+] as const satisfies readonly ArtName[]
+
+export const TONES = ['pink', 'rose', 'checker', 'cocoa'] as const satisfies readonly Tone[]
+
+/** Paise. One lakh rupees: far above any bake, low enough to catch a slipped digit. */
+const MAX_PRICE = 100_000_00
+
+export function slugify(text: string): string {
+  return text
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/½/g, 'half')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+}
+
+const text = (max: number, what: string) =>
+  z.string().trim().max(max, `Keep the ${what} under ${max} characters.`)
+
+const words = (what: string) =>
+  z.array(text(40, what).min(1)).max(20, `Use at most 20 ${what} entries.`)
+
+const choiceSchema = z.object({
+  id: z.string().max(40).default(''),
+  label: text(40, 'choice name').min(1, 'Name every choice.'),
+  priceDelta: z.number().int().min(-MAX_PRICE).max(MAX_PRICE),
+})
+
+const optionSchema = z.object({
+  id: z.string().max(40).default(''),
+  name: text(40, 'option name').min(1, 'Name every option group.'),
+  choices: z.array(choiceSchema).min(1, 'Give each option group a choice.').max(12, 'Use at most 12 choices.'),
+})
+
+export const productInputSchema = z.object({
+  name: text(80, 'name').min(2, 'Add the product name.'),
+  category: z.string().min(1, 'Choose a category.'),
+  price: z.number('Enter a price in rupees.').int()
+    .min(100, 'The price must be at least ₹1.').max(MAX_PRICE, 'That price looks too high.'),
+  shortDescription: text(160, 'short description').min(1, 'Add a short description.'),
+  description: text(2000, 'description').min(1, 'Add a description.'),
+  tags: words('tag'),
+  allergens: words('allergen').min(1, 'List the allergens.'),
+  weight: text(40, 'weight').min(1, 'Add the weight or pack size.'),
+  isBestseller: z.boolean(),
+  isNew: z.boolean(),
+  isEggless: z.boolean(),
+  inStock: z.boolean(),
+  postable: z.boolean(),
+  vehicle: z.enum(['bike', 'car']),
+  leadTimeDays: z.number().int('Lead time is a whole number of days.').min(0).max(60, 'Lead time is at most 60 days.'),
+  sortOrder: z.number().int('The order is a whole number.').min(0).max(100_000),
+  options: z.array(optionSchema).max(5, 'Use at most 5 option groups.'),
+  art: z.enum(ART_NAMES),
+  tone: z.enum(TONES),
+})
+
+export type ProductInput = z.input<typeof productInputSchema>
+
+export const categoryInputSchema = z.object({
+  name: text(40, 'name').min(2, 'Add the category name.'),
+  blurb: text(80, 'blurb').min(1, 'Add a short line about it.'),
+  art: z.enum(ART_NAMES),
+  tone: z.enum(TONES),
+  sortOrder: z.number().int('The order is a whole number.').min(0).max(100_000),
+})
+
+export type CategoryInput = z.input<typeof categoryInputSchema>
+
+/** Keeps existing ids, so saved bags still match, and makes ids for new entries. */
+function withIds(options: z.output<typeof optionSchema>[]): ProductOption[] {
+  const unique = (wanted: string, taken: Set<string>) => {
+    const base = wanted || 'choice'
+    let id = base
+    for (let n = 2; taken.has(id); n++) id = `${base}-${n}`
+    taken.add(id)
+    return id
+  }
+  const groupIds = new Set<string>()
+  return options.map((group) => {
+    const choiceIds = new Set<string>()
+    return {
+      id: unique(group.id || slugify(group.name), groupIds),
+      name: group.name,
+      choices: group.choices.map((choice) => ({
+        id: unique(choice.id || slugify(choice.label), choiceIds),
+        label: choice.label,
+        priceDelta: choice.priceDelta,
+      })),
+    }
+  })
+}
+
+async function readProduct(input: unknown) {
+  const data = parseInput(productInputSchema, input)
+  const options = withIds(data.options)
+  // The cheapest combination of choices must still cost something.
+  const lowest = options.reduce(
+    (sum, group) => sum + Math.min(...group.choices.map((c) => c.priceDelta)),
+    data.price,
+  )
+  if (lowest < 100) {
+    throw new InputError('Some choices would make the price less than ₹1.', {
+      options: 'Some choices would make the price less than ₹1.',
+    })
+  }
+  const { categories } = await collections()
+  if (!(await categories.findOne({ _id: data.category }))) {
+    throw new InputError('Choose a category.', { category: 'Choose a category.' })
+  }
+  return { ...data, options }
+}
+
+export function toProduct(doc: ProductDoc): Product {
+  const {
+    _id, photoId, sortOrder: _sort, archived: _archived, createdAt: _created, updatedAt: _updated, ...rest
+  } = doc
+  return { id: _id, ...rest, ...(photoId ? { photo: `/photos/${photoId}` } : {}) }
+}
+
+export function toCategory({ _id, name, blurb, art, tone }: CategoryDoc): Category {
+  return { id: _id, name, blurb, art, tone }
+}
+
+export async function listCategories(): Promise<CategoryDoc[]> {
+  const { categories } = await collections()
+  return categories.find().sort({ sortOrder: 1, name: 1 }).toArray()
+}
+
+export async function listProducts(): Promise<ProductDoc[]> {
+  const { products } = await collections()
+  return products.find().sort({ sortOrder: 1, name: 1 }).toArray()
+}
+
+export async function getProductDoc(id: string): Promise<ProductDoc | null> {
+  const { products } = await collections()
+  return products.findOne({ _id: id })
+}
+
+/** What customers can see: nothing archived, and nothing in an archived category. */
+export async function getMenu(): Promise<{ categories: Category[]; products: Product[] }> {
+  const [categories, products] = await Promise.all([listCategories(), listProducts()])
+  const live = categories.filter((c) => !c.archived)
+  const ids = new Set(live.map((c) => c._id))
+  return {
+    categories: live.map(toCategory),
+    products: products.filter((p) => !p.archived && ids.has(p.category)).map(toProduct),
+  }
+}
+
+export async function createProduct(input: unknown): Promise<string> {
+  const data = await readProduct(input)
+  const { products } = await collections()
+  const base = slugify(data.name) || 'treat'
+  const now = new Date()
+  for (let attempt = 1; attempt <= 50; attempt++) {
+    const id = randomUUID()
+    try {
+      await products.insertOne({
+        _id: id,
+        slug: attempt === 1 ? base : `${base}-${attempt}`,
+        ...data,
+        photoId: null,
+        archived: false,
+        createdAt: now,
+        updatedAt: now,
+      })
+      return id
+    } catch (error) {
+      if (!isDuplicate(error, 'slug')) throw error
+    }
+  }
+  throw new InputError('Choose a different product name.', { name: 'Choose a different product name.' })
+}
+
+/** The web address (slug) stays as it was, so shared links keep working. */
+export async function updateProduct(id: string, input: unknown): Promise<void> {
+  const data = await readProduct(input)
+  const { products } = await collections()
+  const result = await products.updateOne({ _id: id }, { $set: { ...data, updatedAt: new Date() } })
+  if (result.matchedCount === 0) throw new InputError('That product no longer exists.')
+}
+
+async function patchProduct(
+  id: string,
+  patch: Partial<Pick<ProductDoc, 'archived' | 'inStock' | 'photoId'>>,
+): Promise<void> {
+  const { products } = await collections()
+  const result = await products.updateOne({ _id: id }, { $set: { ...patch, updatedAt: new Date() } })
+  if (result.matchedCount === 0) throw new InputError('That product no longer exists.')
+}
+
+/** Products are archived, never deleted, so past orders keep making sense. */
+export const setProductArchived = (id: string, archived: boolean) => patchProduct(id, { archived })
+export const setProductInStock = (id: string, inStock: boolean) => patchProduct(id, { inStock })
+export const setProductPhoto = (id: string, photoId: string | null) => patchProduct(id, { photoId })
+
+export async function createCategory(input: unknown): Promise<string> {
+  const data = parseInput(categoryInputSchema, input)
+  const { categories } = await collections()
+  const id = slugify(data.name)
+  if (!id) throw new InputError('Use letters or numbers in the name.', { name: 'Use letters or numbers in the name.' })
+  const now = new Date()
+  try {
+    await categories.insertOne({ _id: id, ...data, archived: false, createdAt: now, updatedAt: now })
+  } catch (error) {
+    if (!isDuplicate(error)) throw error
+    throw new InputError('There is already a category with that name.', {
+      name: 'There is already a category with that name.',
+    })
+  }
+  return id
+}
+
+export async function updateCategory(id: string, input: unknown): Promise<void> {
+  const data = parseInput(categoryInputSchema, input)
+  const { categories } = await collections()
+  const result = await categories.updateOne({ _id: id }, { $set: { ...data, updatedAt: new Date() } })
+  if (result.matchedCount === 0) throw new InputError('That category no longer exists.')
+}
+
+export async function setCategoryArchived(id: string, archived: boolean): Promise<void> {
+  const { categories } = await collections()
+  const result = await categories.updateOne({ _id: id }, { $set: { archived, updatedAt: new Date() } })
+  if (result.matchedCount === 0) throw new InputError('That category no longer exists.')
+}

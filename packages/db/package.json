@@ -1,0 +1,28 @@
+{
+  "name": "@crumbini/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "setup": "tsx scripts/setup.ts",
+    "admin:create": "tsx scripts/create-admin.ts",
+    "admin:dummy": "tsx scripts/dummy-admin.ts",
+    "local": "tsx scripts/local-db.ts"
+  },
+  "dependencies": {
+    "@crumbini/core": "*",
+    "mongodb": "^7.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@crumbini/config": "*",
+    "@types/node": "^24.19.4",
+    "mongodb-memory-server-core": "^11.4.0",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
