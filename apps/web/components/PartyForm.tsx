@@ -5,6 +5,7 @@ import {
   addDays, kitchenDate, mailtoUrl, partyEnquiryMessage, partyEnquirySchema, partyEnquirySubject, whatsappUrl,
   type PartyEnquiryInput, type StoreSettings,
 } from '@crumbini/core'
+import { recordEnquiry } from '@/lib/actions'
 import { useFormErrors } from '@/lib/use-form-errors'
 import { Field, fieldProps } from './Field'
 
@@ -18,6 +19,7 @@ export function PartyForm({ settings }: { settings: StoreSettings }) {
   const [tomorrow, setTomorrow] = useState<string>()
   const [hydrated, setHydrated] = useState(false)
   const form = useRef<HTMLFormElement>(null)
+  const saved = useRef('')
   const { errors, onBlur, onChange, checkAll } = useFormErrors<PartyEnquiryInput>(
     (v) => partyEnquirySchema(settings, new Date()).safeParse(v).error,
   )
@@ -56,6 +58,13 @@ export function PartyForm({ settings }: { settings: StoreSettings }) {
     setReady({ channel, url })
     if (channel === 'whatsapp') window.open(url, '_blank', 'noopener,noreferrer')
     else window.location.href = url
+    // Kept for the kitchen too. Opening the message comes first, so it is not blocked.
+    const signature = JSON.stringify(values)
+    if (saved.current === signature) return
+    saved.current = signature
+    void recordEnquiry(values).catch(() => {
+      saved.current = ''
+    })
   }
 
   return (

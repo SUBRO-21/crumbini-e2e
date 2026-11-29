@@ -8,13 +8,6 @@ import { ProductCard } from '@/components/ProductCard'
 import { Reveal } from '@/components/Reveal'
 import { getProduct, getProducts } from '@/lib/data'
 
-// Unknown slugs get a real 404 status. Part B, where products change at runtime, must revisit this.
-export const dynamicParams = false
-
-export async function generateStaticParams() {
-  return (await getProducts()).map((p) => ({ slug: p.slug }))
-}
-
 export async function generateMetadata({ params }: PageProps<'/product/[slug]'>): Promise<Metadata> {
   const product = await getProduct((await params).slug)
   return product ? { title: product.name, description: product.shortDescription } : { title: 'Not found' }
@@ -45,6 +38,10 @@ export default async function ProductPage({ params }: PageProps<'/product/[slug]
             <ul className="pdp-facts">
               <li><strong>Weight:</strong> {product.weight}</li>
               <li><strong>Contains:</strong> {product.allergens.join(', ')}</li>
+              <li>
+                <strong>Delivery:</strong>{' '}
+                {product.postable ? 'Bengaluru, and by post across India' : 'Bengaluru only'}
+              </li>
             </ul>
             <CareCard />
           </div>

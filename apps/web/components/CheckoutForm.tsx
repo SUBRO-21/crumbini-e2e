@@ -4,23 +4,32 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
-  PAYMENT_METHODS, availableDates, checkoutSchema, formatDeliveryDate, formatMoney, formatSlot,
+  PAYMENT_METHODS, availableDates, checkoutSchema, computeTotals, deliveryArea, formatDeliveryDate, formatMoney,
+  formatSlot, longestLeadTime, paymentMethodsFor, pricingFor, unpostableNames, type DeliveryArea,
 } from '@crumbini/core'
 import { Art, EmptyState, OrderTotals } from '@crumbini/ui'
-import { placeOrder } from '@/lib/data/orders'
+import { placeOrder } from '@/lib/actions'
+import { rememberOrder } from '@/lib/order-history'
+import { forgetPendingOrder, keyForOrder } from '@/lib/pending-order'
 import { useBagStore, useDraftStore, type CheckoutDraft } from '@/lib/stores'
 import { useFormErrors } from '@/lib/use-form-errors'
+import { BagNotices } from './BagNotices'
 import { Field, fieldProps } from './Field'
+import { MenuUnavailable } from './MenuUnavailable'
 import { Skeleton } from './Skeleton'
 import { useBag, useStore } from './StoreProvider'
 
 /** Long enough for the overlay to read as a step, not a flicker. */
 const MIN_BAKING_MS = 1200
 
+/** Until a whole pincode is typed, the form shows the Bengaluru choices. */
+const areaOf = (pincode: string): DeliveryArea =>
+  /^\d{6}$/.test(pincode.trim()) ? deliveryArea(pincode) : 'local'
+
 export function CheckoutForm() {
   const router = useRouter()
-  const { catalog, settings } = useStore()
-  const { lines, totals, hydrated } = useBag()
+  const { settings, menuAvailable } = useStore()
+  const { lines, subtotal, hydrated } = useBag()
   const clearBag = useBagStore((s) => s.clear)
   const draft = useDraftStore((s) => s.draft)
   const update = useDraftStore((s) => s.update)
@@ -30,18 +39,30 @@ export function CheckoutForm() {
   const form = useRef<HTMLFormElement>(null)
   const overlay = useRef<HTMLDivElement>(null)
 
-  const dates = availableDates(new Date(), settings)
+  const area = areaOf(draft.pincode)
+  const local = area === 'local'
+  const leadTimeDays = longestLeadTime(lines.map((l) => l.product))
+  const dates = availableDates(new Date(), settings, leadTimeDays)
+  const methods = PAYMENT_METHODS.filter((m) => paymentMethodsFor(settings, area).includes(m.id))
+  const totals = computeTotals(subtotal, pricingFor(settings, area))
+  const blocked = unpostableNames(lines.map((l) => l.product), area)
+  const soldOut = [...new Set(lines.filter((l) => !l.product.inStock).map((l) => l.product.name))]
   // Anything saved earlier that is no longer on offer falls back to the first choice.
   const values: CheckoutDraft = {
     ...draft,
-    city: settings.cities.includes(draft.city) ? draft.city : settings.cities[0] ?? '',
     date: dates.includes(draft.date) ? draft.date : dates[0] ?? '',
     slotId: settings.slots.some((s) => s.id === draft.slotId) ? draft.slotId : settings.slots[0]?.id ?? '',
+    payment: methods.some((m) => m.id === draft.payment) ? draft.payment : methods[0]!.id,
   }
 
-  const { errors, onBlur, onChange, checkAll } = useFormErrors<CheckoutDraft>(
-    (v) => checkoutSchema(settings, new Date()).safeParse(v).error,
-  )
+  const schemaFor = (v: CheckoutDraft) =>
+    checkoutSchema(settings, new Date(), { area: areaOf(v.pincode), leadTimeDays })
+  const { errors, onBlur, onChange, checkAll } = useFormErrors<CheckoutDraft>((v) => schemaFor(v).safeParse(v).error)
+
+  // Fetch today's menu, so the bag is priced against it before anything is paid.
+  useEffect(() => {
+    router.refresh()
+  }, [router])
 
   useEffect(() => {
     if (placing) overlay.current?.focus()
@@ -52,7 +73,7 @@ export function CheckoutForm() {
     onChange({ ...values, [key]: value }, key)
   }
 
-  const text = (key: 'name' | 'phone' | 'email' | 'address' | 'pincode' | 'note') => ({
+  const text = (key: 'name' | 'phone' | 'email' | 'address' | 'city' | 'state' | 'pincode' | 'note') => ({
     ...fieldProps(key, errors[key]),
     value: values[key],
     onChange: (e: { target: { value: string } }) => set(key, e.target.value),
@@ -64,23 +85,43 @@ export function CheckoutForm() {
     if (busy.current) return
     setFailure('')
     if (!checkAll(values, form.current)) return
-    const details = checkoutSchema(settings, new Date()).parse(values)
+    const refused = soldOut.length > 0
+      ? `${soldOut.join(', ')} is sold out today`
+      : blocked.length > 0 ? `${blocked.join(', ')} can only be delivered in Bengaluru` : ''
+    if (refused) return fail(refused)
+
+    const order = {
+      details: { ...values },
+      lines: lines.map(({ productId, selections, quantity }) => ({ productId, selections, quantity })),
+      expectedTotal: totals.total,
+    }
 
     busy.current = true
     setPlacing(true)
+    // Waited for after success and failure alike, so the overlay never just flickers.
+    const shown = new Promise((resolve) => setTimeout(resolve, MIN_BAKING_MS))
     try {
-      await new Promise((resolve) => setTimeout(resolve, MIN_BAKING_MS))
-      const order = await placeOrder(details, lines, catalog, settings)
+      const result = await placeOrder({ ...order, idempotencyKey: keyForOrder(order) }).finally(() => shown)
+      if (!result.ok) {
+        if (result.refresh) router.refresh()
+        return fail(result.message)
+      }
+      forgetPendingOrder()
+      rememberOrder(result.token)
       // The overlay stays up until the order page replaces this one.
-      router.push(`/orders/${order.id}?new=1`)
+      router.push(`/orders/${result.token}?new=1`)
       clearBag()
       update({ note: '' })
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : 'something went wrong'
-      setFailure(`We couldn't place your order: ${reason.replace(/\.$/, '')}. Your bag is saved, so please try again.`)
-      busy.current = false
-      setPlacing(false)
+    } catch {
+      fail('we could not reach the kitchen')
     }
+  }
+
+  function fail(reason: string) {
+    const sentence = reason.replace(/\.$/, '')
+    setFailure(`We couldn't place your order: ${sentence}. Your bag is saved, so please try again.`)
+    busy.current = false
+    setPlacing(false)
   }
 
   if (!hydrated) return <Skeleton rows={4} label="Loading checkout" />
@@ -92,18 +133,24 @@ export function CheckoutForm() {
     </div>
   )
 
+  if (!menuAvailable && !placing) return <MenuUnavailable />
+
   if (lines.length === 0) {
     if (placing) return overlayNode
     return (
-      <EmptyState art="grumpy" title="Nothing to check out yet" text="Add a treat or two to your bag first.">
-        <Link href="/menu" className="btn btn-primary">Browse the menu</Link>
-      </EmptyState>
+      <>
+        <BagNotices />
+        <EmptyState art="grumpy" title="Nothing to check out yet" text="Add a treat or two to your bag first.">
+          <Link href="/menu" className="btn btn-primary">Browse the menu</Link>
+        </EmptyState>
+      </>
     )
   }
 
   return (
     <>
       {overlayNode}
+      <BagNotices />
       <form className="split" onSubmit={onSubmit} noValidate ref={form} inert={placing}>
         <div className="checkout-main">
           <fieldset className="card checkout-block">
@@ -131,17 +178,31 @@ export function CheckoutForm() {
                 />
               </Field>
               <Field id="city" label="City" error={errors.city}>
-                <select
-                  className="select" autoComplete="address-level2" {...fieldProps('city', errors.city)}
-                  value={values.city} onChange={(e) => set('city', e.target.value)}
-                >
-                  {settings.cities.map((city) => <option key={city}>{city}</option>)}
-                </select>
+                <input className="input" autoComplete="address-level2" maxLength={60} required {...text('city')} />
               </Field>
               <Field id="pincode" label="Pincode" error={errors.pincode}>
                 <input className="input" inputMode="numeric" autoComplete="postal-code" maxLength={6} required {...text('pincode')} />
               </Field>
 
+              {!local && (
+                <>
+                  <Field id="state" label="State" error={errors.state} className="span-2">
+                    <input className="input" autoComplete="address-level1" maxLength={60} required {...text('state')} />
+                  </Field>
+                  <div className="notice span-2" role="status">
+                    <p>We post orders outside Bengaluru by India Post, so there is no delivery date or slot to pick.</p>
+                    {blocked.length > 0 && (
+                      <p>
+                        <strong>Only available in Bengaluru:</strong> {blocked.join(', ')}.{' '}
+                        <Link href="/cart" className="text-link">Edit your bag</Link> to continue.
+                      </p>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {local && (
+              <>
               <fieldset className="pdp-option span-2">
                 <legend>Delivery date</legend>
                 <div className="slot-grid">
@@ -166,6 +227,8 @@ export function CheckoutForm() {
                 </div>
                 {errors.slotId && <p className="field-error">{errors.slotId}</p>}
               </fieldset>
+              </>
+              )}
 
               <Field id="note" label="Note for the baker (optional)" error={errors.note} className="span-2">
                 <textarea className="textarea" maxLength={200} placeholder="Write “Happy birthday Aditi” on the cake" {...text('note')} />
@@ -176,7 +239,7 @@ export function CheckoutForm() {
           <fieldset className="card checkout-block">
             <legend className="checkout-legend"><span>3</span> How would you like to pay?</legend>
             <div className="pay-grid">
-              {PAYMENT_METHODS.map((method) => (
+              {methods.map((method) => (
                 <label className="pay-option" key={method.id}>
                   <input
                     type="radio" name="payment" value={method.id}

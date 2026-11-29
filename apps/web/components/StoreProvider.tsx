@@ -2,7 +2,7 @@
 
 import { MotionConfig } from 'framer-motion'
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { computeTotals, priceSelection, type StoreSettings } from '@crumbini/core'
+import { computeTotals, pricingFor, priceSelection, type StoreSettings } from '@crumbini/core'
 import { useBagStore, useDraftStore } from '@/lib/stores'
 import type { BagLine, CatalogItem } from '@/lib/types'
 
@@ -10,10 +10,13 @@ const StoreContext = createContext<{
   catalog: CatalogItem[]
   settings: StoreSettings
   hydrated: boolean
+  /** False when the menu could not be fetched, so nothing is treated as removed. */
+  menuAvailable: boolean
 } | null>(null)
 
-export function StoreProvider({ catalog, settings, children }: {
+export function StoreProvider({ catalog, menuAvailable, settings, children }: {
   catalog: CatalogItem[]
+  menuAvailable: boolean
   settings: StoreSettings
   children: ReactNode
 }) {
@@ -30,7 +33,10 @@ export function StoreProvider({ catalog, settings, children }: {
     return () => window.removeEventListener('storage', sync)
   }, [])
 
-  const value = useMemo(() => ({ catalog, settings, hydrated }), [catalog, settings, hydrated])
+  const value = useMemo(
+    () => ({ catalog, menuAvailable, settings, hydrated }),
+    [catalog, menuAvailable, settings, hydrated],
+  )
 
   return (
     <StoreContext.Provider value={value}>
@@ -63,6 +69,8 @@ export function useBag() {
     }
     const count = lines.reduce((sum, l) => sum + l.quantity, 0)
     const subtotal = lines.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0)
-    return { lines, count, subtotal, totals: computeTotals(subtotal, settings), hydrated }
+    // The bag shows Bengaluru delivery; checkout reprices once the pincode is known.
+    const totals = computeTotals(subtotal, pricingFor(settings, 'local'))
+    return { lines, count, subtotal, totals, hydrated }
   }, [stored, catalog, settings, hydrated])
 }

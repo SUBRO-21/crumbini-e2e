@@ -3,24 +3,33 @@
 import Link from 'next/link'
 import { EmptyState, OrderTotals } from '@crumbini/ui'
 import { BagLines } from './BagLines'
+import { BagNotices } from './BagNotices'
+import { MenuUnavailable } from './MenuUnavailable'
 import { Skeleton } from './Skeleton'
 import { useBag, useStore } from './StoreProvider'
 
 export function CartView() {
-  const { settings } = useStore()
+  const { settings, menuAvailable } = useStore()
   const { lines, totals, hydrated } = useBag()
 
   if (!hydrated) return <Skeleton rows={3} label="Loading your bag" />
 
+  if (!menuAvailable) return <MenuUnavailable />
+
   if (lines.length === 0) {
     return (
-      <EmptyState art="grumpy" title="Your box is empty" text="Nothing in here yet. Our fan faves are a great place to start.">
-        <Link href="/menu" className="btn btn-primary">Browse the menu</Link>
-      </EmptyState>
+      <>
+        <BagNotices />
+        <EmptyState art="grumpy" title="Your box is empty" text="Nothing in here yet. Our fan faves are a great place to start.">
+          <Link href="/menu" className="btn btn-primary">Browse the menu</Link>
+        </EmptyState>
+      </>
     )
   }
 
   return (
+    <>
+    <BagNotices />
     <div className="split">
       <div className="card"><BagLines lines={lines} /></div>
       <aside className="card summary" aria-labelledby="summary-title">
@@ -30,5 +39,6 @@ export function CartView() {
         <Link href="/menu" className="btn btn-block">Keep shopping</Link>
       </aside>
     </div>
+    </>
   )
 }

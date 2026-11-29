@@ -1,6 +1,6 @@
 'use client'
 
-import { defaultSelections } from '@crumbini/core'
+import { defaultSelections, priceSelection } from '@crumbini/core'
 import { PlusIcon } from '@crumbini/ui'
 import { useBagStore, useUiStore } from '@/lib/stores'
 import { useStore } from './StoreProvider'
@@ -20,7 +20,10 @@ export function AddButton({ productId, name, disabled }: { productId: string; na
       onClick={() => {
         const product = catalog.find((p) => p.id === productId)
         if (!product) return
-        add(product.id, defaultSelections(product))
+        const selections = defaultSelections(product)
+        add(product.id, selections, {
+          name: product.name, unitPrice: priceSelection(product, selections).unitPrice,
+        })
         showToast(product.name)
       }}
     >

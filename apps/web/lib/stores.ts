@@ -3,11 +3,13 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { clampQuantity, lineKey, type Selections } from '@crumbini/core'
-import type { BagLine } from './types'
+import type { BagLine, SeenPrice } from './types'
 
 interface BagState {
   lines: BagLine[]
-  add: (productId: string, selections: Selections, quantity?: number) => void
+  add: (productId: string, selections: Selections, seen: SeenPrice, quantity?: number) => void
+  /** Accepts today's prices and drops lines that have left the menu. */
+  acknowledge: (current: ReadonlyMap<string, SeenPrice>) => void
   setQuantity: (key: string, quantity: number) => void
   remove: (key: string) => void
   clear: () => void
@@ -19,16 +21,17 @@ export const useBagStore = create<BagState>()(
   persist(
     (set) => ({
       lines: [],
-      add: (productId, selections, quantity = 1) =>
+      add: (productId, selections, seen, quantity = 1) =>
         set((state) => {
           const key = lineKey(productId, selections)
           const existing = state.lines.find((l) => l.key === key)
           if (!existing) {
-            return { lines: [...state.lines, { key, productId, selections, quantity: clampQuantity(quantity) }] }
+            const line = { key, productId, selections, seen, quantity: clampQuantity(quantity) }
+            return { lines: [...state.lines, line] }
           }
           return {
             lines: state.lines.map((l) =>
-              l.key === key ? { ...l, quantity: clampQuantity(l.quantity + quantity) } : l),
+              l.key === key ? { ...l, seen, quantity: clampQuantity(l.quantity + quantity) } : l),
           }
         }),
       setQuantity: (key, quantity) =>
@@ -36,6 +39,13 @@ export const useBagStore = create<BagState>()(
           lines: state.lines.map((l) => (l.key === key ? { ...l, quantity: clampQuantity(quantity) } : l)),
         })),
       remove: (key) => set((state) => ({ lines: state.lines.filter((l) => l.key !== key) })),
+      acknowledge: (current) =>
+        set((state) => ({
+          lines: state.lines.flatMap((l) => {
+            const seen = current.get(l.key)
+            return seen ? [{ ...l, seen }] : []
+          }),
+        })),
       clear: () => set({ lines: [] }),
     }),
     { name: 'crumbini-bag', version: 1, storage: createJSONStorage(() => localStorage), skipHydration: true },
@@ -48,6 +58,7 @@ export interface CheckoutDraft {
   email: string
   address: string
   city: string
+  state: string
   pincode: string
   date: string
   slotId: string
@@ -56,7 +67,7 @@ export interface CheckoutDraft {
 }
 
 const emptyDraft: CheckoutDraft = {
-  name: '', phone: '', email: '', address: '', city: '', pincode: '', date: '', slotId: '', note: '',
+  name: '', phone: '', email: '', address: '', city: '', state: '', pincode: '', date: '', slotId: '', note: '',
   payment: 'upi',
 }
 
@@ -71,7 +82,13 @@ export const useDraftStore = create<DraftState>()(
       draft: emptyDraft,
       update: (patch) => set((state) => ({ draft: { ...state.draft, ...patch } })),
     }),
-    { name: 'crumbini-checkout', version: 1, storage: createJSONStorage(() => localStorage), skipHydration: true },
+    {
+      name: 'crumbini-checkout', version: 1, storage: createJSONStorage(() => localStorage), skipHydration: true,
+      merge: (saved, current) => ({
+        ...current,
+        draft: { ...current.draft, ...(saved as Partial<DraftState> | undefined)?.draft },
+      }),
+    },
   ),
 )
 

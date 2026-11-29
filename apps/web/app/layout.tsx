@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import { Figtree } from 'next/font/google'
+import { connection } from 'next/server'
 import type { ReactNode } from 'react'
 import { BagBar } from '@/components/BagBar'
 import { BagDrawer } from '@/components/BagDrawer'
@@ -7,7 +8,7 @@ import { Footer } from '@/components/Footer'
 import { Header } from '@/components/Header'
 import { StoreProvider } from '@/components/StoreProvider'
 import { Toast } from '@/components/Toast'
-import { getProducts, getSettings } from '@/lib/data'
+import { getMenu, getSettings } from '@/lib/data'
 import type { CatalogItem } from '@/lib/types'
 import { matcha } from './fonts.generated'
 import '@crumbini/ui/styles/global.css'
@@ -32,10 +33,19 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: '#FCF7F3' }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const [products, settings] = await Promise.all([getProducts(), getSettings()])
-  const catalog: CatalogItem[] = products.map(
-    ({ id, slug, name, price, options, art, tone, photo, inStock }) =>
-      ({ id, slug, name, price, options, art, tone, photo, inStock }),
+  // The menu changes whenever the kitchen edits it, so pages render per request.
+  await connection()
+  const [menu, settings] = await Promise.all([
+    // The rest of the site stays up if the menu cannot be fetched.
+    getMenu().catch((error: unknown) => {
+      console.error('Could not fetch the menu:', error instanceof Error ? error.message : error)
+      return null
+    }),
+    getSettings(),
+  ])
+  const catalog: CatalogItem[] = (menu?.products ?? []).map(
+    ({ id, slug, name, price, options, art, tone, photo, inStock, postable, leadTimeDays }) =>
+      ({ id, slug, name, price, options, art, tone, photo, inStock, postable, leadTimeDays }),
   )
 
   return (
@@ -46,7 +56,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <style>{'[data-reveal]{opacity:1!important;transform:none!important}'}</style>
         </noscript>
         <a href="#main" className="skip-link">Skip to main content</a>
-        <StoreProvider catalog={catalog} settings={settings}>
+        <StoreProvider catalog={catalog} menuAvailable={menu !== null} settings={settings}>
           <Header />
           <main id="main" tabIndex={-1}>{children}</main>
           <Footer settings={settings} />

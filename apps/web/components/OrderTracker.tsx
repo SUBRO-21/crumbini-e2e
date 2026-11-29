@@ -1,25 +1,12 @@
-'use client'
-
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
 import {
-  ORDER_STATUS_INFO, ORDER_STEPS, PAYMENT_METHODS, formatDeliveryDate, formatMoney, formatSlot, type Order,
+  COURIER_LABELS, ORDER_STATUS_INFO, ORDER_STEPS, PAYMENT_METHODS, formatDeliveryDate, formatMoney, formatSlot,
+  storeSettings, type Order,
 } from '@crumbini/core'
 import { Art, CheckIcon, EmptyState, OrderTotals } from '@crumbini/ui'
-import { getOrder } from '@/lib/data/orders'
-import { Skeleton } from './Skeleton'
-import { useStore } from './StoreProvider'
+import { RememberOrder } from './RememberOrder'
 
-export function OrderTracker({ id, fresh }: { id: string; fresh: boolean }) {
-  const { settings } = useStore()
-  const [order, setOrder] = useState<Order | null | undefined>(undefined)
-
-  useEffect(() => {
-    void getOrder(id).then(setOrder)
-  }, [id])
-
-  if (order === undefined) return <Skeleton rows={4} label="Finding your order" />
-
+export function OrderTracker({ order, token, fresh }: { order: Order | null; token: string; fresh: boolean }) {
   if (order === null) {
     return (
       <EmptyState
@@ -34,9 +21,14 @@ export function OrderTracker({ id, fresh }: { id: string; fresh: boolean }) {
   const status = ORDER_STATUS_INFO[order.status]
   const current = (ORDER_STEPS as readonly string[]).indexOf(order.status)
   const payment = PAYMENT_METHODS.find((m) => m.id === order.payment)?.label
+  const { courier, trackingUrl, consignmentNumber } = order.delivery
+  const address = [order.address.line, order.address.city, order.address.state, order.address.pincode]
+    .filter(Boolean)
+    .join(', ')
 
   return (
     <>
+      <RememberOrder token={token} />
       {fresh && (
         <div className="fresh-banner" role="status">
           <strong>You&apos;ve got great taste!</strong>
@@ -74,15 +66,39 @@ export function OrderTracker({ id, fresh }: { id: string; fresh: boolean }) {
           <dl className="order-meta">
             <div>
               <dt>Delivering to</dt>
-              <dd>{order.customer.name}, {order.address.line}, {order.address.city} {order.address.pincode}</dd>
+              <dd>{order.customer.name}, {address}</dd>
             </div>
-            <div>
-              <dt>Slot</dt>
-              <dd>{formatDeliveryDate(order.slot.date)}, {formatSlot(order.slot)}</dd>
-            </div>
+            {order.slot ? (
+              <div>
+                <dt>Slot</dt>
+                <dd>{formatDeliveryDate(order.slot.date)}, {formatSlot(order.slot)}</dd>
+              </div>
+            ) : (
+              <div>
+                <dt>Delivery</dt>
+                <dd>By post, outside Bengaluru</dd>
+              </div>
+            )}
+            {courier && (
+              <div>
+                <dt>Delivery partner</dt>
+                <dd>
+                  {COURIER_LABELS[courier]}
+                  {courier === 'porter' && trackingUrl && (
+                    <>
+                      {' · '}
+                      <a className="text-link" href={trackingUrl} target="_blank" rel="noreferrer">
+                        Track your delivery
+                      </a>
+                    </>
+                  )}
+                  {courier === 'india_post' && consignmentNumber && <> · Consignment number {consignmentNumber}</>}
+                </dd>
+              </div>
+            )}
             <div>
               <dt>Payment</dt>
-              <dd>{payment}</dd>
+              <dd>{payment} (demo, not charged)</dd>
             </div>
             {order.note && (
               <div>
@@ -109,7 +125,7 @@ export function OrderTracker({ id, fresh }: { id: string; fresh: boolean }) {
           <OrderTotals
             totals={order.totals}
             // The saved totals are final, so no "add more for free delivery" prompt.
-            settings={{ ...settings, freeDeliveryAbove: 0 }}
+            settings={{ ...storeSettings, freeDeliveryAbove: 0 }}
           />
           <Link href="/menu" className="btn btn-block">Order something else</Link>
         </aside>

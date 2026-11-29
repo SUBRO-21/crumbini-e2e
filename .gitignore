@@ -9,3 +9,4 @@ apps/web/app/fonts.generated.ts
 !.env.example
 .data/
 illustrator_files
+specs

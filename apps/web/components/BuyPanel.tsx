@@ -52,7 +52,7 @@ export function BuyPanel({ product }: { product: Buyable }) {
           className="btn btn-primary pdp-add"
           disabled={!product.inStock || !hydrated}
           onClick={() => {
-            add(product.id, selections, quantity)
+            add(product.id, selections, { name: product.name, unitPrice }, quantity)
             showToast(product.name)
           }}
         >

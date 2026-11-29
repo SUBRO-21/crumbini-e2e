@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react'
 import { fieldErrors, newsletterSchema } from '@crumbini/core'
 import { CheckIcon } from '@crumbini/ui'
-import { subscribe } from '@/lib/data/newsletter'
+import { subscribe } from '@/lib/actions'
 
 export function Newsletter() {
   const [email, setEmail] = useState('')

@@ -8,6 +8,7 @@ import { CloseIcon, EmptyState, OrderTotals } from '@crumbini/ui'
 import { useUiStore } from '@/lib/stores'
 import { useDialog } from '@/lib/use-dialog'
 import { BagLines } from './BagLines'
+import { MenuUnavailable } from './MenuUnavailable'
 import { useBag, useStore } from './StoreProvider'
 
 const slide = { duration: 0.3, ease: [0.16, 1, 0.3, 1] as const }
@@ -29,7 +30,7 @@ export function BagDrawer() {
 
 function DrawerPanel() {
   const close = useUiStore((s) => s.closeDrawer)
-  const { settings } = useStore()
+  const { settings, menuAvailable } = useStore()
   const { lines, totals } = useBag()
   const panel = useDialog<HTMLDivElement>(close)
 
@@ -62,7 +63,9 @@ function DrawerPanel() {
           </button>
         </div>
 
-        {lines.length === 0 ? (
+        {!menuAvailable ? (
+          <div className="drawer-empty"><MenuUnavailable /></div>
+        ) : lines.length === 0 ? (
           <div className="drawer-empty">
             <EmptyState art="grumpy" heading="h2" title="Your box is empty" text="Let's get it shamelessly full.">
               <Link href="/menu" className="btn btn-primary" onClick={close}>Browse the menu</Link>
