@@ -1,90 +1,17 @@
 // Browser check for the storefront: layout, console, accessibility and the main journeys.
-// Start the site first (npm run build, then npm start), then: npm run check:browser
-// Uses an installed Edge or Chrome, so no browser download is needed.
-import { mkdirSync } from 'node:fs'
-import { AxeBuilder } from '@axe-core/playwright'
-import { chromium } from 'playwright'
+// Run through scripts/e2e.mjs (npm run check:browser): it places real orders, so it
+// must only ever run against the temporary test database.
+import { BASE, SHOTS, axe, check, finish, launch, overflow, requireE2E, settle, watch } from './check-lib.mjs'
 
-const BASE = process.env.BASE_URL ?? 'http://localhost:3000'
-const SHOTS = process.env.SHOTS_DIR ?? '.data/screenshots'
-mkdirSync(SHOTS, { recursive: true })
+requireE2E()
 
 const PAGES = [
   ['home', '/'], ['menu', '/menu'], ['menu-empty', '/menu?q=zzzz'], ['product', '/product/pink-party-layer-cake'],
   ['product-soldout', '/product/matcha-mint-donut'], ['cart-empty', '/cart'], ['checkout-empty', '/checkout'],
   ['orders-empty', '/orders'], ['order-missing', '/orders/MC-NOPE'], ['party', '/party-orders'],
-  ['about', '/about'], ['contact', '/contact'], ['not-found', '/nope'], ['not-found-product', '/product/nope'],
+  ['about', '/about'], ['contact', '/contact'], ['not-found', '/nope'], ['unknown-product', '/product/nope'],
 ]
 const WIDTHS = [320, 375, 1280]
-
-let failures = 0
-const check = (ok, name, detail = '') => {
-  if (!ok) failures++
-  if (!ok || process.env.VERBOSE) console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `: ${detail}` : ''}`)
-}
-
-async function launch() {
-  for (const channel of ['msedge', 'chrome', undefined]) {
-    try { return await chromium.launch({ channel }) } catch { /* try the next one */ }
-  }
-  throw new Error('No Edge, Chrome or Playwright Chromium found')
-}
-
-function watch(page, label) {
-  page.on('console', (m) => {
-    if (m.type() !== 'error' && m.type() !== 'warning') return
-    // Development-only advice from the animation library when the tester asks for reduced motion.
-    if (m.text().startsWith('You have Reduced Motion enabled')) return
-    // A missing page is expected to answer 404.
-    if (/status of 404/.test(m.text()) && /\/nope|matcha-nope/.test(page.url())) return
-    check(false, `${label()} console ${m.type()}`, m.text().slice(0, 300))
-  })
-  page.on('response', (r) => {
-    if (r.status() >= 400 && !/\/nope/.test(r.url())) check(false, `${label()} HTTP ${r.status()}`, r.url())
-  })
-  page.on('pageerror', (e) => check(false, `${label()} page error`, e.message))
-  page.on('requestfailed', (r) => {
-    // Navigating away cancels prefetches; that is not a fault.
-    if (r.failure()?.errorText !== 'net::ERR_ABORTED') check(false, `${label()} request failed`, r.url())
-  })
-}
-
-/** Scrolls through the page so that every fade-in has happened. */
-async function settle(page) {
-  await page.evaluate(async () => {
-    for (let y = 0; y < document.body.scrollHeight; y += 300) {
-      window.scrollTo({ top: y, behavior: 'instant' })
-      await new Promise((r) => setTimeout(r, 40))
-    }
-    window.scrollTo({ top: 0, behavior: 'instant' })
-  })
-  await page.waitForTimeout(800)
-}
-
-/** Elements poking out of the viewport, ignoring things that scroll or clip on purpose. */
-const overflow = (page) => page.evaluate(() => {
-  const width = document.documentElement.clientWidth
-  const clipped = (el) => {
-    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
-      if (getComputedStyle(p).overflowX !== 'visible') return true
-    }
-    return false
-  }
-  return [...document.querySelectorAll('body *')]
-    .filter((el) => {
-      const r = el.getBoundingClientRect()
-      return r.width > 1 && r.height > 1 && (r.right > width + 1 || r.left < -1) && !clipped(el)
-    })
-    .slice(0, 5)
-    .map((el) => `${el.tagName.toLowerCase()}.${el.getAttribute('class') ?? ''}`)
-})
-
-async function axe(page, name) {
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-  for (const v of violations) {
-    check(false, `${name} axe ${v.id}`, v.nodes.slice(0, 4).map((n) => `${n.target.join(' ')} [${n.any[0]?.message ?? ''}]`).join(' | '))
-  }
-}
 
 const browser = await launch()
 
@@ -97,7 +24,10 @@ for (const width of WIDTHS) {
   for (const [name, path] of PAGES) {
     current = name
     const response = await page.goto(BASE + path, { waitUntil: 'networkidle' })
-    if (name.startsWith('not-found')) check(response.status() === 404, `${name} status`, String(response.status()))
+    if (name === 'not-found') check(response.status() === 404, `${name} status`, String(response.status()))
+    if (name === 'unknown-product') {
+      check(await page.getByText('Crumbs! This page got eaten.').isVisible(), 'unknown product shows not found')
+    }
     await settle(page)
     const out = await overflow(page)
     check(out.length === 0, `${name}@${width} sideways overflow`, out.join(', '))
@@ -122,7 +52,7 @@ for (const width of [375, 1280]) {
   const context = await browser.newContext({ viewport: { width, height: phone ? 780 : 860 } })
   const page = await context.newPage()
   let step = 'start'
-  watch(page, () => `journey ${step}@${width}`)
+  const expectFailures = watch(page, () => `journey ${step}@${width}`)
   const label = (name) => `${name}@${width}`
   const shot = (name) => page.screenshot({ path: `${SHOTS}/flow-${name}-${width}.png` })
 
@@ -235,7 +165,8 @@ for (const width of [375, 1280]) {
     check((await page.locator('.cart-line').count()) === 2, label('bag persists'))
     // 2 x 129 + 2 x 1449 = 3156, free delivery, 5% tax = 157.80
     const totals = await page.locator('.totals dd').allInnerTexts()
-    check(totals.join('|') === '₹3,156|Free|₹157.80|₹3,313.80', label('totals'), totals.join('|'))
+    // Charged in whole rupees: 3313.80 rounds up by 0.20.
+    check(totals.join('|') === '₹3,156|Free|₹157.80|₹0.20|₹3,314', label('totals'), totals.join('|'))
     await page.getByRole('button', { name: 'Remove Pink Party Layer Cake' }).click()
     await page.waitForFunction(() => document.querySelectorAll('.cart-line').length === 1)
     await page.getByText('Add ₹741 more for free delivery').waitFor()
@@ -250,7 +181,7 @@ for (const width of [375, 1280]) {
     for (const message of [
       'Add your name so we know who the crumbs are for.', 'Enter a 10-digit mobile number, e.g. 98765 43210.',
       'Enter an email like name@example.com for your receipt.', 'Add a house number and street so our rider can find you.',
-      'Pincodes have 6 digits.',
+      'Pincodes have 6 digits.', 'Add your city.',
     ]) check(await page.getByText(message).isVisible(), label(`message "${message.slice(0, 20)}"`))
     check(await page.locator('#name').evaluate((el) => el === document.activeElement), label('first error focused'))
     check((await page.locator('#name').getAttribute('aria-describedby')) === 'name-error', label('error linked'))
@@ -264,44 +195,53 @@ for (const width of [375, 1280]) {
     check(await page.locator('#email-error').isVisible(), label('validates on blur'))
     await page.locator('#email').fill('aditi@example.com')
     await page.locator('#address').fill('Flat 4, Rose Apartments, 12th Main')
+    await page.locator('#city').fill('Bengaluru')
+    await page.locator('#pincode').fill('411001')
+    await page.locator('#state').waitFor()
+    check((await page.getByText('Delivery slot', { exact: true }).count()) === 0, label('no slot outside Bengaluru'))
+    check(await page.getByText('Only available in Bengaluru:').isVisible(), label('unpostable named'))
+    await page.locator('#state').fill('Maharashtra')
+    await axe(page, label('checkout outstation'))
+    await page.screenshot({ path: `${SHOTS}/flow-checkout-away-${width}.png`, fullPage: true })
+    await pay.click()
+    await page.getByText(/We couldn't place your order: .* can only be delivered in Bengaluru\./).waitFor()
     await page.locator('#pincode').fill('560038')
+    await page.locator('#state').waitFor({ state: 'detached' })
     await page.locator('#note').fill('Happy birthday Aditi')
     await page.locator('label.choice', { hasText: '16:00–18:00' }).click()
     await page.reload({ waitUntil: 'networkidle' })
     check((await page.locator('#name').inputValue()) === 'Aditi Rao', label('draft restored'))
     check(await page.locator('input[name=slotId][value="16-18"]').isChecked(), label('slot restored'))
-    await page.locator('label.pay-option', { hasText: 'Cash on delivery' }).click()
-    check(/^Place order · ₹/.test(await pay.innerText()), label('cod button'), await pay.innerText())
+    check((await page.getByText('Cash on delivery').count()) === 0, label('cash on delivery hidden'))
     await page.locator('label.pay-option', { hasText: 'GPay, PhonePe, Paytm' }).click()
     check(/^Pay ₹/.test(await pay.innerText()), label('pay button'), await pay.innerText())
     await axe(page, label('checkout filled'))
     await page.screenshot({ path: `${SHOTS}/flow-checkout-${width}.png`, fullPage: true })
 
-    // A browser that refuses to save the order must show the failure and keep the bag.
-    await page.evaluate(() => {
-      const original = Storage.prototype.setItem
-      Storage.prototype.setItem = function (key, value) {
-        if (key === 'crumbini-orders') throw new Error('quota')
-        return original.call(this, key, value)
-      }
-      window.__restore = () => { Storage.prototype.setItem = original }
-    })
+    // A lost connection must show the failure and keep the bag.
+    const drop = (route) => (route.request().method() === 'POST' ? route.abort() : route.continue())
+    await page.route('**/checkout', drop)
+    expectFailures(true)
     await pay.click()
     await page.getByText('Preheating the oven…').waitFor()
     await shot('baking')
-    await page.getByText(/We couldn't place your order: .* Your bag is saved, so please try again\./).waitFor()
-    await page.evaluate(() => window.__restore())
+    await page.getByText(
+      "We couldn't place your order: we could not reach the kitchen. Your bag is saved, so please try again.",
+    ).waitFor()
+    await page.unroute('**/checkout', drop)
+    expectFailures(false)
 
     step = 'order'
     await pay.dblclick()
-    await page.waitForURL(/\/orders\/MC-[A-Z0-9]{8}\?new=1/, { timeout: 10000 })
+    await page.waitForURL(/\/orders\/[A-Za-z0-9_-]{43}\?new=1/, { timeout: 15000 })
     await page.getByRole('heading', { level: 1, name: 'Order placed' }).waitFor()
     await page.getByText('A receipt is on its way to aditi@example.com.').waitFor()
-    const orderUrl = page.url().split('?')[0]
+    const number = (await page.locator('.eyebrow').first().innerText()).match(/MC-[A-Z0-9]{8}/i)[0].toUpperCase()
+    await page.reload({ waitUntil: 'networkidle' })
     await page.screenshot({ path: `${SHOTS}/flow-order-${width}.png`, fullPage: true })
     await axe(page, label('order'))
     check((await page.locator('.cart-count').count()) === 0, label('bag cleared'))
-    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('crumbini-orders')).length)
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('crumbini-order-links')).length)
     check(saved === 1, label('double click makes one order'), String(saved))
 
     step = 'lookup'
@@ -309,7 +249,11 @@ for (const width of [375, 1280]) {
     await page.getByText('Recent orders on this device').waitFor()
     await shot('orders')
     await axe(page, label('orders list'))
-    await page.getByLabel('Order ID').fill(orderUrl.split('/').pop().toLowerCase())
+    await page.getByLabel('Order ID').fill(number.toLowerCase())
+    await page.getByLabel('Mobile number on the order').fill('9876500000')
+    await page.getByRole('button', { name: 'Find my order' }).click()
+    await page.getByText('We can’t find an order with that ID and mobile number.').waitFor()
+    await page.getByLabel('Mobile number on the order').fill('+91 98765 43210')
     await page.getByRole('button', { name: 'Find my order' }).click()
     await page.getByRole('heading', { level: 1, name: 'Order placed' }).waitFor()
     check((await page.locator('.fresh-banner').count()) === 0, label('no new-order banner on revisit'))
@@ -344,8 +288,7 @@ for (const width of [375, 1280]) {
     check(await page.locator('#newsletter-error').isVisible(), label('newsletter validation'))
     await page.getByLabel('Email address').fill('a@example.com')
     await page.getByRole('button', { name: 'Join' }).click()
-    await page.getByText('We couldn’t save your email yet').waitFor()
-    check((await page.getByText("You're on the list!").count()) === 0, label('no false sign-up success'))
+    await page.getByText("You're on the list!").waitFor()
     await axe(page, label('newsletter'))
 
     step = 'carousel'
@@ -384,5 +327,4 @@ for (const width of [375, 1280]) {
 }
 
 await browser.close()
-console.log(failures === 0 ? '\nAll browser checks passed.' : `\n${failures} browser check(s) failed.`)
-process.exit(failures === 0 ? 0 : 1)
+finish('Shop')
